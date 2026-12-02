@@ -3,6 +3,8 @@
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
+MessageRole = Literal["system", "user", "assistant", "tool"]
+
 #this is a tool call request from the LLM.
 class ToolCall(BaseModel):
     id: str
@@ -15,3 +17,33 @@ class LLMResponse(BaseModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)        # requested tool executions
     finish_reason: Literal["stop", "tool_calls", "length", "error"] # why generation stopped
     usage: dict[str, Any] = Field(default_factory=dict)             # token usage information
+
+class Message(BaseModel):
+    role: MessageRole
+    content: str | None = None
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    tool_call_id: str | None = None
+
+#example: a complete conversation:
+# messages = [
+#     Message(role="user", content="What is 25 + 4?"),
+
+#     Message(
+#         role="assistant",
+#         tool_calls=[
+#             ToolCall(
+#                 id="call_123",
+#                 name="calculator",
+#                 arguments={"a": 25, "b": 4}
+#             )
+#         ]
+#     ),
+
+#     Message(
+#         role="tool",
+#         content="29",
+#         tool_call_id="call_123"
+#     ),
+
+#     Message(role="assistant", content="The answer is 29.")
+# ]
