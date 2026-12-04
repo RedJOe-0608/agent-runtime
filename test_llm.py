@@ -7,6 +7,7 @@ from agent_runtime.llm.openai import OpenAIProvider
 from agent_runtime.llm.models import Message
 from agent_runtime.tools.models import ToolDefinition
 from agent_runtime.tools.registry import ToolRegistry
+from agent_runtime.agent import Agent
 
 def calculator(a: float, b: float) -> float:
     return a + b
@@ -32,6 +33,11 @@ async def main():
     )
 
     registry.register(calculator_tool)
+
+    agent = Agent(
+        llm=llm,
+        tools=registry
+    )
     
     messages = [
         Message(
@@ -40,35 +46,11 @@ async def main():
         )
     ]
 
-    tools = registry.get_definitions()
-
-    response = await llm.generate(messages, tools=tools)
-
-    messages.append(
-        Message(
-            role="assistant",
-            content=response.content,
-            tool_calls=response.tool_calls,
-        )
+    response = await agent.run(
+        messages=messages
     )
 
-    for tool_call in response.tool_calls:
-        result = registry.execute(tool_call)
-
-        messages.append(
-            Message(
-                role="tool",
-                content=str(result),
-                tool_call_id=tool_call.id,
-            )
-        )
-
-    final_response = await llm.generate(
-        messages,
-        tools=tools,
-    )
-
-    print("Final answer:", final_response.content)
+    print("Final answer:", response.content)
 
 
 asyncio.run(main())
