@@ -1,41 +1,135 @@
+
 from agent_runtime.llm.base import BaseLLM
 from agent_runtime.tools.registry import ToolRegistry
 from agent_runtime.llm.models import Message, LLMResponse
+from agent_runtime.traces.models import AgentTrace, TraceEvent
+from pydantic import BaseModel
+from uuid import uuid4
+import time
+
+
+class AgentRunResult(BaseModel):
+    response: LLMResponse
+    trace: AgentTrace
+
+
+class AgentExecutionError(Exception):
+    def __init__(self, message: str, trace: AgentTrace):
+        super().__init__(message)
+        self.trace = trace
+
 
 class Agent:
     def __init__(
         self,
-        llm: BaseLLM,           # the agent needs a model to reason and decide what to do
-        tools: ToolRegistry,     # the agent needs access to capabilities it can execute
-        max_iterations: int = 10
+        llm: BaseLLM,               # the agent needs a model to reason and decide what to do
+        tools: ToolRegistry,        # the agent needs access to capabilities it can execute
+        max_iterations: int = 1
     ):
         self.llm = llm
         self.tools = tools
         self.max_iterations = max_iterations
 
-    async def run(self, messages: list[Message]) -> LLMResponse:
+    async def run(self, messages: list[Message]) -> AgentRunResult:
+
+        trace = AgentTrace(
+            run_id=str(uuid4())
+        )
+
+        # First LLM call
+        llm_call_event = TraceEvent(
+            event_type="llm_call",
+            input={
+                "messages": [
+                    message.model_dump()
+                    for message in messages
+                ],
+                "tools": self.tools.get_definitions()
+            }
+        )
+
+        trace.events.append(llm_call_event)
+
+        start = time.perf_counter()
+
         response = await self.llm.generate(
             messages=messages,
             tools=self.tools.get_definitions()
         )
 
-        # the loop has two possible termination paths:
-        # 1. when the llm does not request any more tools
-        # 2. maximum iterations reached: raises an error
+        llm_call_event.duration_ms = (
+            time.perf_counter() - start
+        ) * 1000
+
+        trace.events.append(
+            TraceEvent(
+                event_type="llm_response",
+                output=response.model_dump()
+            )
+        )
+
         for _ in range(self.max_iterations):
 
             if not response.tool_calls:
-                return response
+                return AgentRunResult(
+                    response=response,
+                    trace=trace
+                )
 
             messages.append(
                 Message(
                     role="assistant",
                     tool_calls=response.tool_calls,
                 )
-            ) 
+            )
 
             for tool_call in response.tool_calls:
-                result = self.tools.execute(tool_call)
+
+                trace.events.append(
+                    TraceEvent(
+                        event_type="tool_call",
+                        correlation_id=tool_call.id,
+                        input={
+                            "name": tool_call.name,
+                            "arguments": tool_call.arguments
+                        }
+                    )
+                )
+
+                tool_start = time.perf_counter()
+
+                try:
+                    result = self.tools.execute(tool_call)
+
+                except Exception as e:
+                    tool_duration_ms = (
+                        time.perf_counter() - tool_start
+                    ) * 1000
+
+                    trace.events.append(
+                        TraceEvent(
+                            event_type="tool_error",
+                            correlation_id=tool_call.id,
+                            duration_ms=tool_duration_ms,
+                            error=str(e)
+                        )
+                    )
+                    raise
+
+                tool_duration_ms = (
+                    time.perf_counter() - tool_start
+                ) * 1000
+
+                trace.events.append(
+                    TraceEvent(
+                        event_type="tool_result",
+                        correlation_id=tool_call.id,
+                        output={
+                            "result": str(result)
+                        },
+                        duration_ms=tool_duration_ms
+                    )
+                )
 
                 messages.append(
                     Message(
@@ -45,14 +139,56 @@ class Agent:
                     )
                 )
 
+            # Subsequent LLM call
+            llm_call_event = TraceEvent(
+                event_type="llm_call",
+                input={
+                    "messages": [
+                        message.model_dump()
+                        for message in messages
+                    ],
+                    "tools": self.tools.get_definitions()
+                }
+            )
+
+            trace.events.append(llm_call_event)
+
+            start = time.perf_counter()
+
             response = await self.llm.generate(
                 messages=messages,
                 tools=self.tools.get_definitions()
             )
 
-        if not response.tool_calls:
-            return response
+            llm_call_event.duration_ms = (
+                time.perf_counter() - start
+            ) * 1000
 
-        raise RuntimeError(
+            trace.events.append(
+                TraceEvent(
+                    event_type="llm_response",
+                    output=response.model_dump()
+                )
+            )
+
+        if not response.tool_calls:
+            return AgentRunResult(
+                response=response,
+                trace=trace
+            )
+
+        error_message = (
             f"Agent exceeded maximum iterations ({self.max_iterations})"
+        )
+
+        trace.events.append(
+            TraceEvent(
+                event_type="agent_error",
+                error=error_message
+            )
+        )
+
+        raise AgentExecutionError(
+            message=error_message,
+            trace=trace
         )
