@@ -5,6 +5,8 @@ load_dotenv()
 
 from agent_runtime.llm.openai import OpenAIProvider
 from agent_runtime.llm.models import Message
+from agent_runtime.tools.models import ToolDefinition
+from agent_runtime.tools.registry import ToolRegistry
 
 def calculator(a: float, b: float) -> float:
     return a + b
@@ -12,32 +14,33 @@ def calculator(a: float, b: float) -> float:
 async def main():
     llm = OpenAIProvider()
 
-    tools = [
-        {
-            "type": "function",
-            "function": {
-                "name": "calculator",
-                "description": "Performs basic arithmetic.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "a": {"type": "number"},
-                        "b": {"type": "number"}
-                    },
-                    "required": ["a", "b"],
-                    "additionalProperties": False
-                },
-                "strict": True
-            }
-        }
-    ]
+    registry = ToolRegistry()
 
+    calculator_tool = ToolDefinition(
+        name="calculator",
+        description="Performs basic arithmetic.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "a" : {"type": "number"},
+                "b" : {"type" : "number"}
+            },
+            "required" : ["a", "b"],
+            "additionalProperties": False
+        },
+        function=calculator
+    )
+
+    registry.register(calculator_tool)
+    
     messages = [
         Message(
             role="user",
             content="What is 25 + 4? Use the calculator tool."
         )
     ]
+
+    tools = registry.get_definitions()
 
     response = await llm.generate(messages, tools=tools)
 
@@ -50,16 +53,15 @@ async def main():
     )
 
     for tool_call in response.tool_calls:
-        if tool_call.name == "calculator":
-            result = calculator(**tool_call.arguments)
+        result = registry.execute(tool_call)
 
-            messages.append(
-                Message(
-                    role="tool",
-                    content=str(result),
-                    tool_call_id=tool_call.id,
-                )
+        messages.append(
+            Message(
+                role="tool",
+                content=str(result),
+                tool_call_id=tool_call.id,
             )
+        )
 
     final_response = await llm.generate(
         messages,

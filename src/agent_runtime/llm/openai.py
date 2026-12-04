@@ -5,6 +5,7 @@ from openai import AsyncOpenAI
 from typing import Any
 import json
 
+# connection between our agent runtime and OpenAI's API. The idea is, our agent runtime does not need to know about OpenAI's specific message format.
 class OpenAIProvider(BaseLLM):
 
     def __init__(self, model="gpt-4.1-mini"):
@@ -13,6 +14,7 @@ class OpenAIProvider(BaseLLM):
         )
         self.model = model
 
+    #converts our internal messages into OpenAI API requests
     def _convert_message(self, message: Message) -> dict[str, Any]:
         result = {"role": message.role}
 
@@ -37,21 +39,41 @@ class OpenAIProvider(BaseLLM):
 
         return result
 
+    def _convert_tools(self, tools: list[dict] | None):
+        if not tools:
+            return None
+
+        return [
+             {
+            "type": "function",
+            "function": {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["parameters"],
+            },
+        }
+        for tool in tools
+        ]
+
     async def generate(
             self,
             messages: list[Message],
             tools: list[dict] | None = None,
     ) -> LLMResponse:
 
+        # convert every internal Message into an OpenAI-compatible dictionary.
         openai_messages = [
              self._convert_message(message)
             for message in messages
         ]
 
+        #convert tools into OpenAI-compatible format
+        openai_tools = self._convert_tools(tools)
+
         response = await self.client.chat.completions.create(
             model=self.model,
             messages=openai_messages,
-            tools=tools
+            tools=openai_tools
         )
 
         choice = response.choices[0]
