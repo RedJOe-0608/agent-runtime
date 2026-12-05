@@ -9,6 +9,9 @@ from agent_runtime.llm.models import Message
 from agent_runtime.tools.models import ToolDefinition
 from agent_runtime.tools.registry import ToolRegistry
 from agent_runtime.agent import Agent, AgentExecutionError
+from agent_runtime.storage.database import init_db
+from agent_runtime.storage.sessions import get_or_create_main_session
+from agent_runtime.storage.messages import save_message, get_messages
 
 def calculator(a: float, b: float) -> float:
     return a + b
@@ -40,21 +43,36 @@ async def main():
         tools=registry
     )
     
-    messages = [
-        Message(
-            role="user",
-            content="Use the calculator to calculate 25 + 4, then use it again to add the result by 2."
-        )
-    ]
+    init_db()
+
+    session = get_or_create_main_session("default")
+    session_id = session["session_id"]
+
+    messages = get_messages(session_id)
+
+    user_message = Message(
+        role="user",
+        content="Use the calculator to calculate 25 + 4.",
+    )
+
+    messages.append(user_message)
+    save_message(session_id, user_message)
 
     try:
-        result = await agent.run(messages)
+        result = await agent.run(session_id, messages)
 
         print("Final answer:", result.response.content)
 
         print("\nExecution trace:")
         for event in result.trace.events:
             print(json.dumps(event.model_dump(mode="json"), indent=2))
+
+        print("\nPersisted conversation:")
+
+        saved_messages = get_messages(session_id)
+
+        for message in saved_messages:
+            print(message.model_dump())
 
     except AgentExecutionError as e:
         print("Agent failed:", e)

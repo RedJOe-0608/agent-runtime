@@ -3,6 +3,7 @@ from agent_runtime.llm.base import BaseLLM
 from agent_runtime.tools.registry import ToolRegistry
 from agent_runtime.llm.models import Message, LLMResponse
 from agent_runtime.traces.models import AgentTrace, TraceEvent
+from agent_runtime.storage.messages import save_message
 from pydantic import BaseModel
 from uuid import uuid4
 import time
@@ -30,7 +31,7 @@ class Agent:
         self.tools = tools
         self.max_iterations = max_iterations
 
-    async def run(self, messages: list[Message]) -> AgentRunResult:
+    async def run(self, session_id: str, messages: list[Message]) -> AgentRunResult:
 
         trace = AgentTrace(
             run_id=str(uuid4())
@@ -71,17 +72,28 @@ class Agent:
         for _ in range(self.max_iterations):
 
             if not response.tool_calls:
+                assistant_message = Message(
+                    role="assistant",
+                    content=response.content,
+                )
+
+                messages.append(assistant_message)
+                save_message(session_id, assistant_message)
+
                 return AgentRunResult(
                     response=response,
                     trace=trace
                 )
 
-            messages.append(
-                Message(
+            assistant_message = Message(
                     role="assistant",
                     tool_calls=response.tool_calls,
-                )
             )
+
+            messages.append(assistant_message)
+
+            save_message(session_id, assistant_message)
+            
 
             for tool_call in response.tool_calls:
 
@@ -131,13 +143,17 @@ class Agent:
                     )
                 )
 
-                messages.append(
-                    Message(
+                
+                tool_message = Message(
                         role="tool",
                         content=str(result),
                         tool_call_id=tool_call.id,
-                    )
                 )
+
+                messages.append(tool_message)
+
+                save_message(session_id, tool_message)
+                
 
             # Subsequent LLM call
             llm_call_event = TraceEvent(
@@ -172,6 +188,14 @@ class Agent:
             )
 
         if not response.tool_calls:
+            assistant_message = Message(
+                role="assistant",
+                content=response.content,
+            )
+
+            messages.append(assistant_message)
+            save_message(session_id, assistant_message)
+
             return AgentRunResult(
                 response=response,
                 trace=trace
