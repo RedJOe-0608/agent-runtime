@@ -7,3 +7,6 @@ venv/
 !.env.example
 dist/
 build/
+
+# Local database
+data/
