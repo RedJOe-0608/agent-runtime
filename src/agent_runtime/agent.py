@@ -58,7 +58,7 @@ class Agent:
 
         return response
 
-    def _run_tool(self, tool_call: ToolCall, trace: AgentTrace) -> Message:
+    async def _run_tool(self, tool_call: ToolCall, trace: AgentTrace) -> Message:
         trace.events.append(
             TraceEvent(
                 event_type="tool_call",
@@ -69,7 +69,7 @@ class Agent:
 
         start = time.perf_counter()
         try:
-            result = self.tools.execute(tool_call)
+            result = await self.tools.execute(tool_call)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
             trace.events.append(
@@ -120,7 +120,7 @@ class Agent:
                 return AgentRunResult(response=response, trace=trace)
 
             for tool_call in response.tool_calls:
-                tool_message = self._run_tool(tool_call, trace)
+                tool_message = await self._run_tool(tool_call, trace)
                 messages.append(tool_message)
                 save_message(chat_id, session_id, tool_message)
 
