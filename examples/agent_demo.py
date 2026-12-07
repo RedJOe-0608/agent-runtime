@@ -18,6 +18,9 @@ from agent_runtime.tools.registry import ToolRegistry
 def calculator(a: float, b: float) -> float:
     return a + b
 
+def divide(a: float, b: float) -> float:
+    return a / b
+
 
 async def main():
     registry = ToolRegistry()
@@ -37,6 +40,22 @@ async def main():
             function=calculator,
         )
     )
+    registry.register(
+        ToolDefinition(
+            name="divide",
+            description="Divides a by b.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "a": {"type": "number"},
+                    "b": {"type": "number"},
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+            function=divide,
+        )
+    )
 
     agent = Agent(llm=OpenAIProvider(), tools=registry)
 
@@ -44,9 +63,13 @@ async def main():
     chat_id = get_or_create_chat("demo-user")["chat_id"]
     session_id = create_session(chat_id)["session_id"]
 
+    # user_message = Message(
+    #     role="user",
+    #     content="Use the calculator to calculate 25 + 4.",
+    # )
     user_message = Message(
         role="user",
-        content="Use the calculator to calculate 25 + 4.",
+        content="use the divide tool to divide 10 by 0."
     )
     save_message(chat_id, session_id, user_message)
     messages = [user_message]

@@ -71,15 +71,20 @@ class Agent:
         try:
             result = self.tools.execute(tool_call)
         except Exception as e:
+            error = f"{type(e).__name__}: {e}"
             trace.events.append(
                 TraceEvent(
                     event_type="tool_error",
                     correlation_id=tool_call.id,
                     duration_ms=(time.perf_counter() - start) * 1000,
-                    error=str(e),
+                    error=error,
                 )
             )
-            raise
+            return Message(
+                role="tool",
+                content=f"Error: {error}",
+                tool_call_id=tool_call.id
+            )
 
         trace.events.append(
             TraceEvent(
