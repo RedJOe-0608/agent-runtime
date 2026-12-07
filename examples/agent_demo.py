@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from agent_runtime.agent import Agent, AgentExecutionError
+from agent_runtime.llm.factory import create_llm
 from agent_runtime.llm.models import Message
 from agent_runtime.llm.openai import OpenAIProvider
 from agent_runtime.storage.database import init_db
@@ -57,7 +58,7 @@ async def main():
         )
     )
 
-    agent = Agent(llm=OpenAIProvider(), tools=registry)
+    agent = Agent(llm=create_llm(), tools=registry)
 
     init_db()
     chat_id = get_or_create_chat("demo-user")["chat_id"]

@@ -45,6 +45,7 @@ These are cut so the project can be finished. They are listed so nobody thinks t
 | Knowledge graphs | Markdown memory plus search is enough |
 | Versioned context snapshots with dependency tracking | Too complex for the benefit |
 | Email, calendar, voice | Nice to have, not core |
+| Anthropic adapter | `BaseLLM` already makes the loop provider-independent; one adapter is enough to show it. Easy to add in milestone 6 |
 
 ---
 
@@ -54,20 +55,26 @@ The code is in `src/agent_runtime/`:
 
 | Folder / file | What it does |
 |---|---|
-| `llm/` | `BaseLLM` plus OpenAI and Anthropic adapters, and shared models: `Message`, `ToolCall`, `LLMResponse` |
-| `tools/` | `ToolDefinition` (name, description, JSON parameters, Python function) and `ToolRegistry` |
-| `agent.py` | The tool loop: ask the model, run the tools it asks for, ask again. Every step is recorded in a trace |
+| `llm/` | `BaseLLM`, the OpenAI adapter, `create_llm()` factory, and shared models: `Message`, `ToolCall`, `LLMResponse`. Only OpenAI for now; the factory is where other providers plug in |
+| `tools/` | `ToolDefinition` (name, description, JSON parameters, Python function) and `ToolRegistry`. Tools can be `async def` (awaited) or plain `def` (run in a helper thread so they don't block the event loop) |
+| `agent.py` | The tool loop: ask the model, run the tools it asks for, ask again, up to `max_iterations` (default 10) model calls. Tool errors go back to the model as the tool's result instead of crashing the run. Every step is saved to `messages` and recorded in a trace |
 | `traces/` | `AgentTrace` and `TraceEvent` (timings, inputs, outputs, errors) |
 | `storage/` | SQLite tables `users`, `chats`, `sessions`, `messages`. Messages have a per-chat `sequence_number` |
+| `tests/` | pytest suite. A scripted `FakeLLM` tests the agent loop with no API calls; every test gets its own temporary database |
+| `examples/` | `agent_demo.py` (real OpenAI call, end to end) and `queue_demo.py` (leases and fencing tokens across processes) |
 
-### Bugs to fix before building more (milestone 0)
+### Milestone 0 status
 
-These were checked by reading the files.
-
-1. **The crash.** `agent.py` calls `save_message(session_id, message)`, but `storage/messages.py` defines `save_message(chat_id, session_id, message)`. The first saved message raises a `TypeError`.
-2. **`max_iterations` defaults to 1.** The agent can do one round of tool calls and then gives up. A research question needs about 10 to 25 rounds.
-3. **Tools are synchronous.** `ToolRegistry.execute` calls `tool.function(...)` directly. A slow web fetch blocks the whole program. Tools need to be `async` (or run in a thread).
-4. **`Agent.run` takes a raw list of messages.** It should take a **context builder**, the piece that decides what goes into the prompt (section 5). Then the agent loop doesn't care where the context comes from.
+| Item | Status |
+|---|---|
+| `save_message` crash (`agent.py` didn't pass `chat_id`) | done |
+| `max_iterations` defaulted to 1 | done: default 10, counts model calls |
+| Duplicated loop logic in `Agent.run` | done: one loop plus `_call_llm` / `_run_tool` helpers |
+| A tool exception crashed the whole run | done: the error goes back to the model |
+| Synchronous tools blocked the event loop | done: async tools awaited, plain tools run in a thread |
+| `llm/factory.py` had no imports; `anthropic.py` was empty | done: OpenAI only, empty file removed |
+| Tests were print scripts | done: pytest suite |
+| `Agent.run` takes a raw list of messages. It should take a **context builder**, the piece that decides what goes into the prompt (section 5), so the agent loop doesn't care where the context comes from | to do |
 
 ---
 

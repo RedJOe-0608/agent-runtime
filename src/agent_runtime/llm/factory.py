@@ -1,7 +1,10 @@
-def create_llm(provider: str):
-    if provider == 'openai':
-        return OpenAIProvider()
-    elif provider == 'anthropic':
-        return AnthropicProvider()
+from agent_runtime.llm.base import BaseLLM
 
-    raise ValueError(f"Unsupported Provider {provider}")
+
+def create_llm(provider: str = "openai", model: str | None = None) -> BaseLLM:
+    if provider == "openai":
+        from agent_runtime.llm.openai import OpenAIProvider
+
+        return OpenAIProvider(model=model) if model else OpenAIProvider()
+
+    raise ValueError(f"Unsupported LLM provider: {provider}")
