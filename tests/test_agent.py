@@ -5,7 +5,7 @@ import pytest
 from agent_runtime.agent import Agent, AgentExecutionError
 from agent_runtime.llm.base import BaseLLM
 from agent_runtime.llm.models import LLMResponse, Message, ToolCall
-from agent_runtime.storage.messages import get_session_messages
+from agent_runtime.storage.messages import get_session_messages, save_message
 from agent_runtime.tools.models import ToolDefinition
 from agent_runtime.tools.registry import ToolRegistry
 
@@ -62,8 +62,8 @@ def make_registry() -> ToolRegistry:
 
 def run(agent, chat_session, prompt="hi"):
     chat_id, session_id = chat_session
-    messages = [Message(role="user", content=prompt)]
-    return asyncio.run(agent.run(chat_id, session_id, messages))
+    save_message(chat_id, session_id, Message(role="user", content=prompt))
+    return asyncio.run(agent.run(chat_id, session_id))
 
 
 def test_answer_without_tools(chat_session):
@@ -127,4 +127,20 @@ def test_every_step_is_saved_in_order(chat_session):
 
     _, session_id = chat_session
     roles = [m.role for m in get_session_messages(session_id)]
-    assert roles == ["assistant", "tool", "assistant"]
+    assert roles == ["user", "assistant", "tool", "assistant"]
+
+
+def test_context_is_system_prompt_plus_session_history(chat_session):
+    llm = FakeLLM([answer("first reply"), answer("second reply")])
+    agent = Agent(llm, make_registry())
+
+    run(agent, chat_session, prompt="first question")
+    run(agent, chat_session, prompt="second question")
+
+    seen = [(m.role, m.content) for m in llm.calls[1]]
+    assert seen[0][0] == "system"
+    assert seen[1:] == [
+        ("user", "first question"),
+        ("assistant", "first reply"),
+        ("user", "second question"),
+    ]

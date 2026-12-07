@@ -4,6 +4,7 @@ from agent_runtime.tools.registry import ToolRegistry
 from agent_runtime.llm.models import Message, LLMResponse, ToolCall
 from agent_runtime.traces.models import AgentTrace, TraceEvent
 from agent_runtime.storage.messages import save_message
+from agent_runtime.context import ContextBuilder, SessionContextBuilder
 from pydantic import BaseModel
 from uuid import uuid4
 import time
@@ -25,10 +26,12 @@ class Agent:
         self,
         llm: BaseLLM,               # the agent needs a model to reason and decide what to do
         tools: ToolRegistry,        # the agent needs access to capabilities it can execute
+        context_builder: ContextBuilder | None = None,
         max_iterations: int = 10
     ):
         self.llm = llm
         self.tools = tools
+        self.context_builder = context_builder or SessionContextBuilder()
         self.max_iterations = max_iterations
 
     async def _call_llm(
@@ -100,9 +103,10 @@ class Agent:
         self,
         chat_id: str,
         session_id: str,
-        messages: list[Message],
     ) -> AgentRunResult:
         trace = AgentTrace(run_id=str(uuid4()))
+
+        messages = self.context_builder.build(chat_id, session_id)
 
         for _ in range(self.max_iterations):
             response = await self._call_llm(messages, trace)

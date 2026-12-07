@@ -8,7 +8,6 @@ load_dotenv()
 from agent_runtime.agent import Agent, AgentExecutionError
 from agent_runtime.llm.factory import create_llm
 from agent_runtime.llm.models import Message
-from agent_runtime.llm.openai import OpenAIProvider
 from agent_runtime.storage.database import init_db
 from agent_runtime.storage.messages import get_session_messages, save_message
 from agent_runtime.storage.sessions import create_session, get_or_create_chat
@@ -73,10 +72,9 @@ async def main():
         content="use the divide tool to divide 10 by 0."
     )
     save_message(chat_id, session_id, user_message)
-    messages = [user_message]
 
     try:
-        result = await agent.run(chat_id, session_id, messages)
+        result = await agent.run(chat_id, session_id)
         print("Final answer:", result.response.content)
 
         print("\nTrace:")
