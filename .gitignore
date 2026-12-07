@@ -10,3 +10,4 @@ build/
 
 # Local database
 data/
+demo_queue.db*

@@ -31,7 +31,11 @@ class Agent:
         self.tools = tools
         self.max_iterations = max_iterations
 
-    async def run(self, session_id: str, messages: list[Message]) -> AgentRunResult:
+    async def run(
+            self,
+            chat_id: str,
+            session_id: str, 
+            messages: list[Message]) -> AgentRunResult:
 
         trace = AgentTrace(
             run_id=str(uuid4())
@@ -78,7 +82,7 @@ class Agent:
                 )
 
                 messages.append(assistant_message)
-                save_message(session_id, assistant_message)
+                save_message(chat_id, session_id, assistant_message)
 
                 return AgentRunResult(
                     response=response,
@@ -92,7 +96,7 @@ class Agent:
 
             messages.append(assistant_message)
 
-            save_message(session_id, assistant_message)
+            save_message(chat_id, session_id, assistant_message)
             
 
             for tool_call in response.tool_calls:
@@ -152,7 +156,7 @@ class Agent:
 
                 messages.append(tool_message)
 
-                save_message(session_id, tool_message)
+                save_message(chat_id, session_id, tool_message)
                 
 
             # Subsequent LLM call
@@ -194,7 +198,7 @@ class Agent:
             )
 
             messages.append(assistant_message)
-            save_message(session_id, assistant_message)
+            save_message(chat_id, session_id, assistant_message)
 
             return AgentRunResult(
                 response=response,
